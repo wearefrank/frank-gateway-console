@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import wearefrank.backend.dto.YamlApisixConfig;
 import wearefrank.backend.service.ApisixClient;
-import wearefrank.backend.service.LokiClient;
+import wearefrank.backend.service.LogsService;
 import wearefrank.backend.service.YamlStoreService;
 
 import java.util.Map;
@@ -20,12 +20,12 @@ public class HealthController {
 
     private final YamlStoreService yamlStoreService;
     private final ApisixClient apisixClient;
-    private final LokiClient lokiClient;
+    private final LogsService logsService;
 
-    public HealthController(YamlStoreService yamlStoreService, ApisixClient apisixClient, LokiClient lokiClient) {
+    public HealthController(YamlStoreService yamlStoreService, ApisixClient apisixClient, LogsService logsService) {
         this.yamlStoreService = yamlStoreService;
         this.apisixClient = apisixClient;
-        this.lokiClient = lokiClient;
+        this.logsService = logsService;
     }
 
     @GetMapping("/api/health/apisix")
@@ -36,14 +36,14 @@ public class HealthController {
 
     @GetMapping("/api/health/loki")
     public ResponseEntity<Map<String, String>> lokiHealth() {
-        boolean lokiUp = lokiClient.isReady();
+        boolean lokiUp = isLokiUp();
         return statusResponse(lokiUp, Map.of("status", status(lokiUp)));
     }
 
     @GetMapping("/api/health")
     public ResponseEntity<Map<String, String>> allHealth() {
         boolean apisixUp = isApisixUp();
-        boolean lokiUp = lokiClient.isReady();
+        boolean lokiUp = isLokiUp();
         boolean allUp = apisixUp && lokiUp;
         Map<String, String> body = Map.of(
                 "status", status(allUp),
@@ -55,6 +55,16 @@ public class HealthController {
     private boolean isApisixUp() {
         YamlApisixConfig config = yamlStoreService.getConfig();
         return apisixClient.checkControl(config.host(), config.controlPort());
+    }
+
+    // Same probe as the dashboard's Loki status: one real log query, so it is DOWN only when the log panels would fail.
+    private boolean isLokiUp() {
+        try {
+            logsService.getRecentLogs(null, null, null, 0L, null, 1);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static String status(boolean up) {

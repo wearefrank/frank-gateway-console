@@ -92,18 +92,6 @@ public class LokiClient {
         return get(url);
     }
 
-    /**
-     * Loki's own readiness endpoint; false rather than an exception so a health check can report DOWN.
-     */
-    public boolean isReady() {
-        try {
-            get(baseUrl + "/ready");
-            return true;
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
     private String get(String url) {
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder()
